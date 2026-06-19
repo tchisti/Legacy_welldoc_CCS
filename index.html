@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Legacy Well Extraction — Verification</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c232d; --line:#2a3340;
+    --txt:#e6edf3; --dim:#8b97a6; --accent:#4ea1ff; --good:#3fb950;
+    --warn:#d29922; --err:#f85149; --uncertain:#bb8009;
+    --mono:'SF Mono',ui-monospace,'Cascadia Code',Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:14px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.2px}
+  header .badge{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .spacer{flex:1}
+  button,select,input{font-family:var(--sans);font-size:13px}
+  .btn{background:var(--panel2);color:var(--txt);border:1px solid var(--line);padding:6px 12px;border-radius:6px;cursor:pointer}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#06121f;border-color:var(--accent);font-weight:600}
+  .btn.good{background:var(--good);color:#06210d;border-color:var(--good);font-weight:600}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  input[type=text]{background:var(--bg);border:1px solid var(--line);color:var(--txt);padding:6px 8px;border-radius:6px}
+  .progress{font-family:var(--mono);font-size:12px;color:var(--dim)}
+  .progress b{color:var(--good)}
+  main{flex:1;display:flex;min-height:0}
+  #queue{width:340px;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel)}
+  .filters{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .chip{font-size:11px;padding:3px 8px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);color:var(--dim);cursor:pointer}
+  .chip.active{background:var(--accent);color:#06121f;border-color:var(--accent);font-weight:600}
+  #list{overflow:auto;flex:1}
+  .row{padding:8px 12px;border-bottom:1px solid #1b2128;cursor:pointer;display:flex;gap:8px;align-items:center}
+  .row:hover{background:var(--panel2)}
+  .row.sel{background:#1f2a38;border-left:3px solid var(--accent);padding-left:9px}
+  .row .lbl{flex:1;min-width:0}
+  .row .lbl .p{font-size:11px;color:var(--dim);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .lbl .v{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+  .conf{font-family:var(--mono);font-size:11px;flex-shrink:0;width:34px;text-align:right}
+  #detail{flex:1;display:flex;flex-direction:column;min-width:0}
+  .empty{margin:auto;text-align:center;color:var(--dim);max-width:560px;padding:30px;line-height:1.6}
+  .empty code{background:var(--panel2);padding:1px 6px;border-radius:4px;font-family:var(--mono);color:var(--accent)}
+  .work{flex:1;display:flex;min-height:0}
+  .panel-l{flex:1;padding:18px 22px;overflow:auto;min-width:0}
+  .panel-r{width:46%;max-width:680px;border-left:1px solid var(--line);background:#0b0e13;display:flex;flex-direction:column}
+  .ctx{font-family:var(--mono);font-size:11px;color:var(--dim);margin-bottom:4px}
+  .fieldname{font-size:20px;font-weight:600;margin:0 0 2px}
+  .grp{display:inline-block;font-size:11px;font-family:var(--mono);color:var(--accent);background:#10243b;padding:2px 8px;border-radius:10px;margin-bottom:16px}
+  .verbatim{background:#0b0e13;border:1px solid var(--line);border-left:3px solid var(--uncertain);padding:12px 14px;border-radius:6px;font-family:var(--mono);font-size:16px;white-space:pre-wrap;margin-bottom:6px}
+  .verbatim-lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px}
+  .grid{display:grid;grid-template-columns:1fr 120px;gap:10px;margin:16px 0}
+  .grid label{font-size:11px;color:var(--dim);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px}
+  .grid input,.grid select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--txt);padding:9px 10px;border-radius:6px;font-family:var(--mono);font-size:15px}
+  .meta{display:flex;gap:18px;align-items:center;margin:10px 0 4px;flex-wrap:wrap}
+  .confbar{flex:1;min-width:160px}
+  .confbar .track{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
+  .confbar .fill{height:100%}
+  .confbar .n{font-family:var(--mono);font-size:12px;color:var(--dim);margin-top:3px}
+  .chk{display:flex;align-items:center;gap:6px;font-size:13px}
+  .notes{margin-top:14px}
+  .notes label{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
+  .notes textarea{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--txt);padding:8px;border-radius:6px;font-family:var(--sans);font-size:13px;min-height:54px;resize:vertical;margin-top:5px}
+  .flags{margin-top:16px}
+  .flag{padding:8px 10px;border-radius:6px;font-size:12px;margin-bottom:6px;display:flex;gap:8px;align-items:flex-start}
+  .flag.error{background:#2a1416;border:1px solid var(--err);color:#ffb3ad}
+  .flag.warn{background:#241d0e;border:1px solid var(--warn);color:#f0cd8a}
+  .flag.info{background:#0e2218;border:1px solid var(--good);color:#9fe0ad}
+  .flag .rule{font-family:var(--mono);font-size:11px;opacity:.8;flex-shrink:0}
+  .actions{display:flex;gap:10px;padding:14px 22px;border-top:1px solid var(--line);background:var(--panel)}
+  .hint{font-size:11px;color:var(--dim);font-family:var(--mono)}
+  .imgbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .imgbar select{background:var(--bg);border:1px solid var(--line);color:var(--txt);padding:4px 6px;border-radius:5px;font-family:var(--mono);font-size:11px;max-width:240px}
+  .imgwrap{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;background:#070a0e}
+  .imgwrap canvas,.imgwrap img{max-width:100%;max-height:100%;object-fit:contain}
+  .noimg{color:var(--dim);font-size:13px;text-align:center;padding:30px;line-height:1.6}
+  .status-pill{font-size:10px;font-family:var(--mono);padding:2px 6px;border-radius:8px;border:1px solid}
+  .st-verified{color:var(--good);border-color:var(--good)}
+  .st-corrected{color:var(--accent);border-color:var(--accent)}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>Legacy Well Extraction <span class="badge">· verification & sign-off</span></h1>
+  <div class="spacer"></div>
+  <label class="hint">Reviewer:&nbsp;<input type="text" id="reviewer" placeholder="your name / P.Eng." style="width:150px"/></label>
+  <button class="btn" id="loadJson">Load JSON</button>
+  <button class="btn" id="loadPdf">Load source PDF</button>
+  <button class="btn" id="loadImgs">Load images</button>
+  <span class="progress" id="progress">0 / 0 verified</span>
+  <button class="btn primary" id="exportJson" disabled>JSON</button>
+  <button class="btn" id="exportCsv" disabled>CSV</button>
+  <button class="btn" id="exportPdf" disabled>PDF report</button>
+  <label class="chk hint" title="append rendered source pages to the PDF as evidence"><input type="checkbox" id="pdfWithImages" checked/> +pages</label>
+  <input type="file" id="fileJson" accept=".json" multiple hidden/>
+  <input type="file" id="filePdf" accept="application/pdf,.pdf" multiple hidden/>
+  <input type="file" id="fileImgs" accept="image/*" multiple hidden/>
+</header>
+
+<main>
+  <section id="queue">
+    <div class="filters" id="filters">
+      <span class="chip active" data-f="unverified">Unverified</span>
+      <span class="chip" data-f="uncertain">Uncertain</span>
+      <span class="chip" data-f="flagged">Flagged</span>
+      <span class="chip" data-f="all">All</span>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <section id="detail">
+    <div class="empty" id="empty">
+      <h2 style="color:var(--txt)">No extractions loaded</h2>
+      <p>Click <b>Load JSON</b> and select the files your extraction step wrote to <code>extractions/</code>. Then <b>Load source PDF</b> (your original tour-report PDFs) — pages render in-browser and auto-match to each extraction by filename + page. (You can also <b>Load images</b> if you have enhanced PNGs instead.)</p>
+      <p>Fields are queued <b>lowest-confidence and flagged first</b>. Verify or correct each against the source, then <b>export</b> verified JSON, CSV, or a <b>PDF verification report</b> carrying your name, a timestamp, and the original reading for every correction.</p>
+      <p class="hint">Your data never leaves the browser. Only the PDF libraries are fetched from a CDN (first load needs internet).</p>
+    </div>
+
+    <div class="work" id="work" style="display:none">
+      <div class="panel-l">
+        <div class="ctx" id="ctx"></div>
+        <div class="fieldname" id="fname">—</div>
+        <span class="grp" id="grp"></span>
+
+        <div class="verbatim-lbl">Verbatim — exactly as written on the page</div>
+        <div class="verbatim" id="verbatim"></div>
+
+        <div class="grid">
+          <div><label>Value (normalized)</label><input type="text" id="val"/></div>
+          <div><label>Unit</label>
+            <select id="unit">
+              <option value="">—</option><option>ft</option><option>m</option><option>in</option>
+              <option>sacks</option><option>lb/ft</option><option>deg</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="meta">
+          <div class="confbar">
+            <div class="track"><div class="fill" id="cfill"></div></div>
+            <div class="n" id="cnum">confidence —</div>
+          </div>
+          <label class="chk"><input type="checkbox" id="uncertain"/> Mark uncertain</label>
+          <span class="status-pill" id="statpill" style="display:none"></span>
+        </div>
+
+        <div class="notes">
+          <label>Notes</label>
+          <textarea id="notes" placeholder="alternate readings, why uncertain, inferred unit…"></textarea>
+        </div>
+
+        <div class="flags" id="flags"></div>
+      </div>
+
+      <div class="panel-r">
+        <div class="imgbar">
+          <span class="hint">Source:</span>
+          <select id="imgsel"></select>
+          <label class="hint">p<input type="number" id="pdfpage" min="1" value="1" title="PDF page" style="width:54px;background:var(--bg);border:1px solid var(--line);color:var(--txt);padding:3px 5px;border-radius:5px;font-family:var(--mono);display:none"/></label>
+          <label class="chk hint"><input type="checkbox" id="fullpage"/> full page</label>
+          <div class="spacer"></div>
+          <button class="btn" id="zoomout" title="zoom out">−</button>
+          <button class="btn" id="zoomin" title="zoom in">+</button>
+        </div>
+        <div class="imgwrap" id="imgwrap">
+          <div class="noimg" id="noimg">No source loaded for this document.<br/>Use “Load source PDF” (or “Load images”), then pick the file above.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions" id="actions" style="display:none">
+      <button class="btn good" id="accept">✓ Verify (Enter)</button>
+      <button class="btn primary" id="saveCorr">Save correction</button>
+      <button class="btn" id="skip">Skip →</button>
+      <div class="spacer"></div>
+      <span class="hint">Enter verify · ↑/↓ navigate · value box editable for corrections</span>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
+const FT_PER_M = 3.28084;
+let docs = [];          // loaded extraction objects
+let fields = [];        // flattened field references
+let images = {};        // filename -> object URL (PNG/JPG)
+let imgCache = {};      // filename -> HTMLImageElement
+let pdfDocs = {};       // filename -> pdf.js document proxy
+let pageCache = {};     // "file::page" -> rendered HTMLCanvasElement
+let docSource = {};     // docIndex -> {kind:'pdf'|'img', file, page}
+let filter = "unverified";
+let sel = -1;
+let zoom = 1;
+
+const $ = id => document.getElementById(id);
+
+/* ---------- loading ---------- */
+$("loadJson").onclick = ()=>$("fileJson").click();
+$("loadPdf").onclick  = ()=>$("filePdf").click();
+$("loadImgs").onclick = ()=>$("fileImgs").click();
+
+$("fileJson").onchange = async (e)=>{
+  for(const f of e.target.files){
+    try{
+      const obj = JSON.parse(await f.text());
+      (Array.isArray(obj)?obj:[obj]).forEach(d=>docs.push(d));
+    }catch(err){ alert("Could not parse "+f.name+": "+err.message); }
+  }
+  rebuild();
+};
+
+function basename(s){ return (s||"").split(/[\\/]/).pop(); }
+function matchName(map, sf){
+  if(map[sf]) return sf;
+  const b = basename(sf);
+  if(map[b]) return b;
+  return Object.keys(map).find(n=>basename(n)===b) || null;
+}
+
+$("filePdf").onchange = async (e)=>{
+  if(!window.pdfjsLib){ alert("PDF library did not load (check your internet connection)."); return; }
+  for(const f of e.target.files){
+    try{
+      const buf = await f.arrayBuffer();
+      pdfDocs[f.name] = await pdfjsLib.getDocument({data:buf}).promise;
+    }catch(err){ alert("Could not read PDF "+f.name+": "+err.message); }
+  }
+  docs.forEach((d,i)=>{
+    if(docSource[i]) return;
+    const hit = matchName(pdfDocs, d?.document?.source_file);
+    if(hit) docSource[i] = {kind:"pdf", file:hit, page: d?.document?.page || 1};
+  });
+  refreshImgSelect(); if(sel>=0) renderImage();
+};
+
+$("fileImgs").onchange = (e)=>{
+  for(const f of e.target.files) images[f.name] = URL.createObjectURL(f);
+  docs.forEach((d,i)=>{
+    if(docSource[i]) return;
+    const hit = matchName(images, d?.document?.source_file);
+    if(hit) docSource[i] = {kind:"img", file:hit};
+  });
+  refreshImgSelect(); if(sel>=0) renderImage();
+};
+
+/* ---------- flatten fields ---------- */
+function isField(o){ return o && typeof o==="object" && !Array.isArray(o) && ("verbatim" in o) && ("confidence" in o); }
+function walk(node, path, docIndex){
+  if(isField(node)){ fields.push({docIndex, path:[...path], ref:node}); return; }
+  if(Array.isArray(node)){ node.forEach((v,i)=>walk(v,[...path,i],docIndex)); }
+  else if(node && typeof node==="object"){
+    for(const k of Object.keys(node)){ if(k==="validation_flags"||k==="__flags") continue; walk(node[k],[...path,k],docIndex); }
+  }
+}
+function prettyPath(path){
+  const parts=[]; let cur="";
+  path.forEach(p=>{ if(typeof p==="number"){ cur+="["+(p+1)+"]"; } else { if(cur) parts.push(cur); cur=p; } });
+  if(cur) parts.push(cur);
+  return parts.join(" · ").replace(/_/g," ");
+}
+function groupOf(path){ return (typeof path[0]==="string")?path[0].replace(/_/g," "):"field"; }
+function fieldLabel(path){ const parts=prettyPath(path).split(" · "); return parts[parts.length-1]; }
+
+function rebuild(){
+  fields=[];
+  docs.forEach((d,i)=>walk(d,[],i));
+  docs.forEach((d)=>{ d.__flags = validateDoc(d); });
+  if(docs.length){ $("empty").style.display="none"; $("work").style.display="flex"; $("actions").style.display="flex"; }
+  renderList();
+  if(sel<0){ const f=visibleFields(); if(f.length) selectField(f[0].__idx); }
+  updateProgress(); refreshImgSelect();
+}
+
+/* ---------- validation (mirrors references/validation-rules.md) ---------- */
+function feet(field){
+  if(!field || field.value===null || field.value===undefined || field.value==="") return null;
+  const n = parseFloat(field.value); if(isNaN(n)) return null;
+  return field.unit==="m" ? n*FT_PER_M : n;
+}
+function yearOf(field){
+  if(!field || !field.value) return null;
+  const d = Date.parse(field.value); if(!isNaN(d)) return new Date(d).getFullYear();
+  const m = String(field.value).match(/\b(18|19|20)\d{2}\b/); return m?parseInt(m[0]):null;
+}
+function validateDoc(d){
+  const flags=[]; const add=(rule,severity,message,paths)=>flags.push({rule,severity,message,paths:paths||[]});
+  try{
+    const td = feet(d?.depths?.total_depth);
+    const tops = (d?.depths?.formation_tops||[]).map((t,i)=>({i, depth:feet(t.depth), name:t.name?.value||t.name?.verbatim||("top "+(i+1))}));
+    const validTops = tops.filter(t=>t.depth!==null);
+    const allDepthFields=[];
+    const pushIf=(f,p)=>{ if(f&&f.value!==null&&f.value!==undefined&&f.value!=="") allDepthFields.push({f,p}); };
+    pushIf(d?.depths?.total_depth,["depths","total_depth"]);
+    pushIf(d?.depths?.kb_elevation,["depths","kb_elevation"]);
+    (d?.depths?.formation_tops||[]).forEach((t,i)=>pushIf(t.depth,["depths","formation_tops",i,"depth"]));
+    (d?.casing||[]).forEach((c,i)=>pushIf(c.set_depth,["casing",i,"set_depth"]));
+    (d?.cementing||[]).forEach((c,i)=>pushIf(c.cement_top,["cementing",i,"cement_top"]));
+    (d?.abandonment?.plugs||[]).forEach((p,i)=>{pushIf(p.top,["abandonment","plugs",i,"top"]);pushIf(p.bottom,["abandonment","plugs",i,"bottom"]);});
+    (d?.perforations||[]).forEach((p,i)=>{pushIf(p.top,["perforations",i,"top"]);pushIf(p.bottom,["perforations",i,"bottom"]);});
+    allDepthFields.forEach(({f,p})=>{ const v=feet(f); if(v!==null && v<0) add("depths_positive","error","Negative depth: "+f.value,[p]); });
+    if(td!==null && validTops.length){
+      const deepest = validTops.reduce((a,b)=>b.depth>a.depth?b:a);
+      if(deepest.depth>td) add("td_ge_deepest_top","error",`TD ${Math.round(td)} ft < deepest top ${deepest.name} ${Math.round(deepest.depth)} ft`,[["depths","total_depth"]]);
+    }
+    for(let i=1;i<validTops.length;i++){
+      if(validTops[i].depth < validTops[i-1].depth)
+        add("tops_monotonic","error",`Tops out of order: ${validTops[i-1].name} (${Math.round(validTops[i-1].depth)}) then ${validTops[i].name} (${Math.round(validTops[i].depth)})`,[["depths","formation_tops",validTops[i].i,"depth"]]);
+    }
+    const within=(arr,base,kind)=>{ (arr||[]).forEach((p,i)=>{
+      const t=feet(p.top), b=feet(p.bottom);
+      if(t!==null&&b!==null&&t>=b) add(kind+"_within_wellbore","error",`${kind} ${i+1}: top ≥ bottom`,[[base,i,"top"]]);
+      if(td!==null && ((t!==null&&t>td)||(b!==null&&b>td))) add(kind+"_within_wellbore","error",`${kind} ${i+1} below TD`,[[base,i,"bottom"]]);
+    });};
+    within(d?.abandonment?.plugs,"abandonment","plug");
+    within(d?.perforations,"perforations","perf");
+    const shoes=(d?.casing||[]).map(c=>feet(c.set_depth)).filter(v=>v!==null);
+    if(shoes.length){ const deepShoe=Math.max(...shoes);
+      (d?.cementing||[]).forEach((c,i)=>{ const ct=feet(c.cement_top); if(ct!==null&&ct>deepShoe) add("cement_top_above_shoe","warn",`Cement top ${Math.round(ct)} ft below deepest casing shoe ${Math.round(deepShoe)} ft`,[["cementing",i,"cement_top"]]); });
+    }
+    const kb=feet(d?.depths?.kb_elevation);
+    if(kb!==null && (kb<1600||kb>4000)) add("kb_elevation_plausible","warn",`KB elevation ${Math.round(kb)} ft outside typical central-Alberta range (1,600–4,000 ft)`,[["depths","kb_elevation"]]);
+    const ys=yearOf(d?.well_identity?.spud_date), yr=yearOf(d?.well_identity?.rig_release_date), ya=yearOf(d?.well_identity?.abandonment_date);
+    const seq=[["spud",ys],["rig release",yr],["abandonment",ya]].filter(x=>x[1]!==null);
+    for(let i=1;i<seq.length;i++) if(seq[i][1]<seq[i-1][1]) add("dates_monotonic","warn",`Dates out of order: ${seq[i-1][0]} ${seq[i-1][1]} then ${seq[i][0]} ${seq[i][1]}`,[]);
+    const units=new Set(); allDepthFields.forEach(({f})=>{ if(f.unit) units.add(f.unit); });
+    if(units.has("ft")&&units.has("m")) add("unit_consistency","warn","Document mixes feet and metres across depth fields",[]);
+  }catch(e){ add("validator_error","warn","Validator could not fully run: "+e.message,[]); }
+  return flags;
+}
+function pathKey(p){ return JSON.stringify(p); }
+function flagsForField(f){
+  const df = docs[f.docIndex].__flags||[]; const key = pathKey(f.path);
+  return df.filter(fl=>(fl.paths||[]).some(p=>pathKey(p)===key));
+}
+
+/* ---------- list + filter ---------- */
+document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{
+  document.querySelectorAll(".chip").forEach(x=>x.classList.remove("active"));
+  c.classList.add("active"); filter=c.dataset.f; renderList();
+});
+function isVerified(f){ return f.ref.__review && f.ref.__review.verified; }
+function isFlagged(f){ return flagsForField(f).some(x=>x.severity!=="info"); }
+function passFilter(f){
+  if(filter==="all") return true;
+  if(filter==="unverified") return !isVerified(f);
+  if(filter==="uncertain") return !!f.ref.uncertain;
+  if(filter==="flagged") return isFlagged(f);
+  return true;
+}
+function sortScore(f){ let s=0; if(isVerified(f)) s+=1000; if(!isFlagged(f)) s+=100; if(!f.ref.uncertain) s+=50; s+=(f.ref.confidence||0)*10; return s; }
+function visibleFields(){ const v=fields.map((f,i)=>{f.__idx=i;return f;}).filter(passFilter); v.sort((a,b)=>sortScore(a)-sortScore(b)); return v; }
+function confColor(c){ if(c>=0.85)return"var(--good)"; if(c>=0.6)return"var(--warn)"; return"var(--err)"; }
+function renderList(){
+  const v=visibleFields(); const list=$("list"); list.innerHTML="";
+  v.forEach(f=>{
+    const row=document.createElement("div"); row.className="row"+(f.__idx===sel?" sel":"");
+    const c=f.ref.confidence||0; const flagged=isFlagged(f), ver=isVerified(f);
+    const dotColor = ver?"var(--good)":(flagged?"var(--err)":(f.ref.uncertain?"var(--uncertain)":confColor(c)));
+    const d=docs[f.docIndex];
+    const wid = d?.well_identity?.location_dls?.value || d?.well_identity?.location_dls?.verbatim || d?.document?.source_file || ("doc "+(f.docIndex+1));
+    row.innerHTML=`<div class="dot" style="background:${dotColor}"></div>
+      <div class="lbl"><div class="v">${esc(fieldLabel(f.path))}${ver?' <span class="status-pill st-'+(f.ref.__review.corrected?'corrected':'verified')+'">'+(f.ref.__review.corrected?'corrected':'ok')+'</span>':''}</div>
+      <div class="p">${esc(String(wid))} · ${esc(prettyPath(f.path))}</div></div>
+      <div class="conf" style="color:${confColor(c)}">${(c*100).toFixed(0)}%</div>`;
+    row.onclick=()=>selectField(f.__idx); list.appendChild(row);
+  });
+  if(!v.length) list.innerHTML='<div class="noimg">Nothing in this filter.</div>';
+}
+
+/* ---------- detail ---------- */
+function selectField(idx){
+  sel=idx; const f=fields[idx]; if(!f) return; const d=docs[f.docIndex];
+  $("ctx").textContent = `${d?.document?.source_file||"?"} · p${d?.document?.page??"?"} · ${d?.document?.doc_type||"?"} (${pct(d?.document?.doc_type_confidence)}) · image ${d?.document?.image_quality||"?"}`;
+  $("fname").textContent = fieldLabel(f.path);
+  $("grp").textContent = prettyPath(f.path);
+  $("verbatim").textContent = f.ref.verbatim || "(blank on page)";
+  $("val").value = (f.ref.value===null||f.ref.value===undefined)?"":f.ref.value;
+  $("unit").value = f.ref.unit||"";
+  $("uncertain").checked = !!f.ref.uncertain;
+  $("notes").value = f.ref.notes||"";
+  const c=f.ref.confidence||0;
+  $("cfill").style.width=(c*100)+"%"; $("cfill").style.background=confColor(c);
+  $("cnum").textContent="confidence "+(c*100).toFixed(0)+"%";
+  const sp=$("statpill");
+  if(f.ref.__review&&f.ref.__review.verified){ sp.style.display="inline-block"; sp.className="status-pill "+(f.ref.__review.corrected?"st-corrected":"st-verified"); sp.textContent=(f.ref.__review.corrected?"corrected by ":"verified by ")+(f.ref.__review.verified_by||"—"); }
+  else sp.style.display="none";
+  const ff=flagsForField(f); const docFlags=d.__flags||[]; const fl=$("flags"); fl.innerHTML="";
+  if(ff.length) ff.forEach(x=>fl.appendChild(flagEl(x)));
+  const ctxFlags=docFlags.filter(x=>!(x.paths||[]).length);
+  if(ctxFlags.length){ const h=document.createElement("div"); h.className="verbatim-lbl"; h.style.marginTop="10px"; h.textContent="document-level checks"; fl.appendChild(h); ctxFlags.forEach(x=>fl.appendChild(flagEl(x))); }
+  renderList(); refreshImgSelect(); renderImage();
+}
+function flagEl(x){ const e=document.createElement("div"); e.className="flag "+(x.severity==="error"?"error":(x.severity==="info"?"info":"warn")); e.innerHTML=`<span class="rule">${esc(x.rule)}</span><span>${esc(x.message)}</span>`; return e; }
+
+function commit(corrected){
+  const f=fields[sel]; if(!f) return;
+  const orig = f.ref.value; const newVal = $("val").value.trim();
+  const parsedNum = newVal!==""&&!isNaN(Number(newVal))?Number(newVal):newVal;
+  const changed = (String(orig??"")!==String(parsedNum??"")) || (f.ref.unit||"")!==$("unit").value || (!!f.ref.uncertain)!==$("uncertain").checked || (f.ref.notes||"")!==$("notes").value;
+  f.ref.value = newVal===""?null:parsedNum;
+  f.ref.unit = $("unit").value||null;
+  f.ref.uncertain = $("uncertain").checked;
+  f.ref.notes = $("notes").value;
+  f.ref.__review = { verified:true, corrected: corrected||changed, verified_by: $("reviewer").value||"(unnamed)", verified_at: new Date().toISOString(), original_value: orig };
+  docs[f.docIndex].__flags = validateDoc(docs[f.docIndex]);
+  updateProgress(); persist(); next();
+}
+function next(){ const v=visibleFields(); const pos=v.findIndex(x=>x.__idx===sel); if(pos>=0&&pos+1<v.length) selectField(v[pos+1].__idx); else if(v.length) selectField(v[0].__idx); else renderList(); }
+function prev(){ const v=visibleFields(); const pos=v.findIndex(x=>x.__idx===sel); if(pos>0) selectField(v[pos-1].__idx); }
+$("accept").onclick=()=>commit(false);
+$("saveCorr").onclick=()=>commit(true);
+$("skip").onclick=()=>next();
+document.addEventListener("keydown",(e)=>{
+  if(e.target.tagName==="INPUT"&&e.target.id==="val"){ if(e.key==="Enter"){e.preventDefault();commit(true);} return; }
+  if(e.target.tagName==="TEXTAREA"||e.target.tagName==="SELECT"||e.target.tagName==="INPUT") return;
+  if(e.key==="Enter"){ e.preventDefault(); commit(false); }
+  else if(e.key==="ArrowDown"){ e.preventDefault(); next(); }
+  else if(e.key==="ArrowUp"){ e.preventDefault(); prev(); }
+});
+
+/* ---------- source images (PDF page or raster) ---------- */
+function refreshImgSelect(){
+  const f=fields[sel]; const selEl=$("imgsel"); selEl.innerHTML="";
+  const opts=[];
+  Object.keys(images).forEach(n=>opts.push({v:"img::"+n, t:n+" (image)"}));
+  Object.keys(pdfDocs).forEach(n=>opts.push({v:"pdf::"+n, t:n+" (PDF "+pdfDocs[n].numPages+"p)"}));
+  if(!opts.length){ const o=document.createElement("option"); o.textContent="(no source loaded)"; selEl.appendChild(o); $("pdfpage").style.display="none"; return; }
+  opts.forEach(o=>{ const e=document.createElement("option"); e.value=o.v; e.textContent=o.t; selEl.appendChild(e); });
+  const cur = f?docSource[f.docIndex]:null;
+  if(cur) selEl.value = cur.kind+"::"+cur.file;
+  const isPdf = !!cur && cur.kind==="pdf";
+  $("pdfpage").style.display = isPdf?"inline-block":"none";
+  if(isPdf){ $("pdfpage").value=cur.page||1; $("pdfpage").max = pdfDocs[cur.file]?pdfDocs[cur.file].numPages:1; }
+  selEl.onchange=()=>{ if(!f) return; const [k,file]=selEl.value.split("::"); docSource[f.docIndex]= k==="pdf"?{kind:"pdf",file,page:(docs[f.docIndex]?.document?.page||1)}:{kind:"img",file}; refreshImgSelect(); renderImage(); };
+  $("pdfpage").onchange=()=>{ if(f&&docSource[f.docIndex]&&docSource[f.docIndex].kind==="pdf"){ docSource[f.docIndex].page=parseInt($("pdfpage").value)||1; renderImage(); } };
+}
+function loadImg(name){ return new Promise(res=>{ if(imgCache[name]) return res(imgCache[name]); const im=new Image(); im.onload=()=>{imgCache[name]=im;res(im);}; im.onerror=()=>res(null); im.src=images[name]; }); }
+async function renderPdfPage(file, page, targetW){
+  const pdf=pdfDocs[file]; if(!pdf) return null;
+  page=Math.min(Math.max(1,page||1), pdf.numPages);
+  const key=file+"::"+page; if(pageCache[key]) return pageCache[key];
+  const pg=await pdf.getPage(page);
+  const base=pg.getViewport({scale:1});
+  const scale=Math.min((targetW||1700)/base.width, 4);
+  const vp=pg.getViewport({scale});
+  const cv=document.createElement("canvas"); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height);
+  await pg.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise;
+  pageCache[key]=cv; return cv;
+}
+async function getSourceEl(docIndex, targetW){
+  const s=docSource[docIndex]; if(!s) return null;
+  if(s.kind==="pdf") return await renderPdfPage(s.file, s.page, targetW);
+  if(s.kind==="img") return await loadImg(s.file);
+  return null;
+}
+async function renderImage(){
+  const f=fields[sel]; const wrap=$("imgwrap"); if(!f) return;
+  const el = await getSourceEl(f.docIndex, 1700);
+  if(!el){ wrap.innerHTML='<div class="noimg">No source loaded for this document.<br/>Use “Load source PDF” (or “Load images”), then pick the file above.</div>'; return; }
+  const box=f.ref.bbox; const full=$("fullpage").checked;
+  const cv=document.createElement("canvas"); const ctx=cv.getContext("2d");
+  const iw=el.width, ih=el.height;
+  if(box && Array.isArray(box) && box.length===4 && !full){
+    let [x,y,w,h]=box; const pad=0.4;
+    x=Math.max(0,x-w*pad); y=Math.max(0,y-h*pad); w=Math.min(1-x,w*(1+2*pad)); h=Math.min(1-y,h*(1+2*pad));
+    const sx=x*iw, sy=y*ih, sw=w*iw, sh=h*ih;
+    const scale=Math.min(900/sw, 700/sh, 6)*zoom;
+    cv.width=sw*scale; cv.height=sh*scale;
+    ctx.drawImage(el, sx,sy,sw,sh, 0,0,cv.width,cv.height);
+    const rx=(box[0]-x)/w*cv.width, ry=(box[1]-y)/h*cv.height, rw=box[2]/w*cv.width, rh=box[3]/h*cv.height;
+    ctx.strokeStyle="#4ea1ff"; ctx.lineWidth=2; ctx.strokeRect(rx,ry,rw,rh);
+  }else{
+    const scale=Math.min(900/iw, 760/ih, 3)*zoom;
+    cv.width=iw*scale; cv.height=ih*scale;
+    ctx.drawImage(el,0,0,cv.width,cv.height);
+  }
+  wrap.innerHTML=""; wrap.appendChild(cv);
+}
+$("fullpage").onchange=renderImage;
+$("zoomin").onclick=()=>{zoom=Math.min(zoom*1.3,8);renderImage();};
+$("zoomout").onclick=()=>{zoom=Math.max(zoom/1.3,0.4);renderImage();};
+
+/* ---------- progress + persistence ---------- */
+function updateProgress(){
+  const total=fields.length, done=fields.filter(isVerified).length;
+  $("progress").innerHTML=`<b>${done}</b> / ${total} verified`;
+  $("exportJson").disabled=!docs.length; $("exportCsv").disabled=!docs.length; $("exportPdf").disabled=!docs.length;
+}
+function persist(){ try{ localStorage.setItem("lwx_state", JSON.stringify({docs, reviewer:$("reviewer").value})); }catch(e){} }
+function restore(){ try{ const s=JSON.parse(localStorage.getItem("lwx_state")||"null"); if(s&&s.docs&&s.docs.length){ if(confirm("Restore your previous review session from this browser? (Reload your source PDFs after.)")){ docs=s.docs; $("reviewer").value=s.reviewer||""; rebuild(); } else localStorage.removeItem("lwx_state"); } }catch(e){} }
+$("reviewer").onchange=persist;
+
+/* ---------- export: JSON / CSV ---------- */
+function download(name, text, type){ const b=new Blob([text],{type:type||"application/json"}); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=name; a.click(); URL.revokeObjectURL(u); }
+$("exportJson").onclick=()=>{ const out=docs.map(d=>{ const c=JSON.parse(JSON.stringify(d)); delete c.__flags; return c; }); download("verified_extractions.json", JSON.stringify(out,null,2)); };
+$("exportCsv").onclick=()=>{
+  const rows=[["source_file","page","doc_type","group","field","verbatim","value","unit","confidence","uncertain","verified","corrected","verified_by","verified_at","original_value","notes"]];
+  fields.forEach(f=>{ const d=docs[f.docIndex], r=f.ref.__review||{};
+    rows.push([ d?.document?.source_file||"", d?.document?.page??"", d?.document?.doc_type||"", groupOf(f.path), prettyPath(f.path), f.ref.verbatim||"", f.ref.value===null?"":f.ref.value, f.ref.unit||"", f.ref.confidence??"", f.ref.uncertain?"yes":"no", r.verified?"yes":"no", r.corrected?"yes":"no", r.verified_by||"", r.verified_at||"", (r.original_value===undefined?"":r.original_value), (f.ref.notes||"") ]); });
+  const csv=rows.map(r=>r.map(c=>{ const s=String(c); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }).join(",")).join("\n");
+  download("verified_extractions.csv", csv, "text/csv");
+};
+
+/* ---------- export: PDF verification report ---------- */
+function trunc(s,n){ s=s==null?"":String(s); return s.length>n?s.slice(0,n-1)+"…":s; }
+function elToJpeg(el, maxW){
+  const iw=el.width, ih=el.height; const scale=Math.min((maxW||1300)/iw,1);
+  const cv=document.createElement("canvas"); cv.width=Math.round(iw*scale); cv.height=Math.round(ih*scale);
+  const ctx=cv.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,cv.width,cv.height); ctx.drawImage(el,0,0,cv.width,cv.height);
+  return { data: cv.toDataURL("image/jpeg",0.72), w:cv.width, h:cv.height };
+}
+$("exportPdf").onclick=async ()=>{
+  if(!window.jspdf||!window.jspdf.jsPDF){ alert("PDF export library did not load (check your internet connection)."); return; }
+  const {jsPDF}=window.jspdf; const pdf=new jsPDF({unit:"pt",format:"letter"});
+  const W=pdf.internal.pageSize.getWidth(), H=pdf.internal.pageSize.getHeight();
+  let y=46;
+  pdf.setFont("helvetica","bold"); pdf.setFontSize(15); pdf.text("Legacy Well Extraction — Verification Report",40,y); y+=20;
+  pdf.setFont("helvetica","normal"); pdf.setFontSize(9); pdf.setTextColor(90);
+  const done=fields.filter(isVerified).length;
+  [ "Reviewer: "+($("reviewer").value||"(unnamed)"),
+    "Generated: "+new Date().toISOString(),
+    "Documents: "+docs.length+"    Fields verified: "+done+" / "+fields.length,
+    "Source files: "+trunc([...new Set(docs.map(d=>d?.document?.source_file).filter(Boolean))].join(", "),110)
+  ].forEach(line=>{ pdf.text(line,40,y); y+=13; });
+  pdf.setTextColor(0); y+=4;
+
+  const imageJobs=[];
+  docs.forEach((d,di)=>{
+    if(y>H-140){ pdf.addPage(); y=46; }
+    const wid=d?.well_identity?.location_dls?.value||d?.document?.source_file||("doc "+(di+1));
+    pdf.setFont("helvetica","bold"); pdf.setFontSize(10);
+    pdf.text(trunc(`${wid}   ·   p${d?.document?.page??"?"}   ·   ${d?.document?.doc_type||"?"}`,95),40,y); y+=4;
+    const df=fields.filter(f=>f.docIndex===di);
+    const body=df.map(f=>{ const r=f.ref.__review||{}; const st=r.verified?(r.corrected?"CORRECTED":"verified"):"unverified";
+      return [ prettyPath(f.path), trunc(f.ref.verbatim,42), (f.ref.value===null||f.ref.value===undefined?"—":String(f.ref.value))+(f.ref.unit?(" "+f.ref.unit):""), ((f.ref.confidence||0)*100).toFixed(0)+"%", (f.ref.uncertain?"? ":"")+st, trunc(f.ref.notes,60) ]; });
+    pdf.autoTable({ startY:y+6, head:[["Field","Verbatim","Value","Conf","Status","Notes"]], body,
+      styles:{fontSize:7,cellPadding:2,overflow:"linebreak",lineColor:[210,210,210],lineWidth:0.3},
+      headStyles:{fillColor:[28,40,55],textColor:[255,255,255]},
+      alternateRowStyles:{fillColor:[245,247,250]},
+      columnStyles:{0:{cellWidth:92},1:{cellWidth:108},2:{cellWidth:64},3:{cellWidth:30},4:{cellWidth:58},5:{cellWidth:"auto"}},
+      margin:{left:40,right:40} });
+    y=pdf.lastAutoTable.finalY+14;
+    const flags=(d.__flags||[]);
+    if(flags.length){
+      if(y>H-70){ pdf.addPage(); y=46; }
+      pdf.setFont("helvetica","bold"); pdf.setFontSize(8); pdf.text("Validation flags:",40,y); y+=12; pdf.setFont("helvetica","normal");
+      flags.forEach(fl=>{ const lines=pdf.splitTextToSize("• ["+fl.severity+"] "+fl.rule+": "+fl.message, W-92); if(y+lines.length*9>H-50){ pdf.addPage(); y=46; } pdf.setTextColor(fl.severity==="error"?180:(fl.severity==="info"?60:150),fl.severity==="error"?40:120,40); pdf.text(lines,46,y); pdf.setTextColor(0); y+=lines.length*9+2; });
+    }
+    y+=10;
+    if($("pdfWithImages").checked && docSource[di]) imageJobs.push(di);
+  });
+
+  // optional appendix: source pages as evidence
+  if($("pdfWithImages").checked && imageJobs.length){
+    for(const di of imageJobs){
+      const el=await getSourceEl(di, 1500); if(!el) continue;
+      const d=docs[di]; pdf.addPage(); pdf.setFont("helvetica","bold"); pdf.setFontSize(9);
+      pdf.text(trunc("Source: "+(d?.document?.source_file||"")+"  · p"+(d?.document?.page??"?"),120),40,40);
+      const im=elToJpeg(el,1400); const maxW=W-80, maxH=H-80; let dw=maxW, dh=dw*im.h/im.w; if(dh>maxH){ dh=maxH; dw=dh*im.w/im.h; }
+      try{ pdf.addImage(im.data,"JPEG",40,56,dw,dh); }catch(e){}
+    }
+  }
+  pdf.save("verification_report.pdf");
+};
+
+/* ---------- utils ---------- */
+function esc(s){ return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function pct(x){ return x==null?"?":(x*100).toFixed(0)+"%"; }
+
+restore();
+</script>
+</body>
+</html>
